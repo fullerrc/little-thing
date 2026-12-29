@@ -7,18 +7,16 @@ import dev.robertfuller.little_thing.models.RequestedRandomNumber;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
 import java.util.List;
 import java.util.Random;
@@ -28,13 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @Import(MongTestContainersConfig.class)
 public class RandomControllerEndToEndTests {
     @LocalServerPort
     private int port;
     @Autowired
-    private TestRestTemplate restTemplate;
+    private RestTestClient restTestClient;
     @Autowired
     private MongoTemplate mongoTemplate;
     @MockitoBean
@@ -48,17 +46,17 @@ public class RandomControllerEndToEndTests {
     @Test
     public void testGetInRange() {
         when(mockRandom.nextInt(1, 11)).thenReturn(42);
-        ResponseEntity<Response<RandomNumberResponse>> response = restTemplate.exchange(
-                "http://localhost:" + port + "/v0/random/integer/in_range?min=1&max=10",
-                HttpMethod.GET,
-                null, new ParameterizedTypeReference<>() {
-                });
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        assert response.getBody() != null;
-        assertEquals(Response.of(RandomNumberResponse.builder().build()).getClass(), response.getBody().getClass());
-        assertEquals(1, response.getBody().getData().getMin());
-        assertEquals(10, response.getBody().getData().getMax());
-        assertEquals(42, response.getBody().getData().getNumber());
+        EntityExchangeResult<Response<RandomNumberResponse>> response = restTestClient
+                .get()
+                .uri("http://localhost:" + port + "/v0/random/integer/in_range?min=1&max=10")
+                .exchange()
+                .expectStatus().isOk()
+                .returnResult(new ParameterizedTypeReference<>() {});
+        assert response.getResponseBody() != null;
+        assertEquals(Response.of(RandomNumberResponse.builder().build()).getClass(), response.getResponseBody().getClass());
+        assertEquals(1, response.getResponseBody().getData().getMin());
+        assertEquals(10, response.getResponseBody().getData().getMax());
+        assertEquals(42, response.getResponseBody().getData().getNumber());
         verify(mockRandom, times(1)).nextInt(1, 11);
 
         List<RequestedRandomNumber> inserted = mongoTemplate.findAll(RequestedRandomNumber.class);
